@@ -1,5 +1,5 @@
 /* Práva řidiče — service worker (offline cache + push) */
-const CACHE = 'pravaridice-test-v117';
+const CACHE = 'pravaridice-test-v118';
 const ASSETS = [
   './',
   './index.html',
@@ -13,7 +13,10 @@ const ASSETS = [
   /* Maskable ikony patří do keše taky — na Androidu se z nich skládá ikona
      na ploše a chybějící soubor znamená, že si systém dogeneruje vlastní. */
   './icon-maskable-192.png',
-  './icon-maskable-512.png'
+  './icon-maskable-512.png',
+  /* Jednobarevná ikonka do stavového řádku a na zamčenou obrazovku (Android).
+     Musí být bílá na průhledném pozadí — plná barevná ikona se ukáže jako bílý čtverec. */
+  './badge-96.png'
 ];
 
 self.addEventListener('install', e => {
@@ -71,7 +74,7 @@ self.addEventListener('push', e => {
   e.waitUntil(self.registration.showNotification(data.title, {
     body: data.body,
     icon: './icon-192.png',
-    badge: './icon-192.png',
+    badge: './badge-96.png',
     vibrate: [80, 40, 80],
     data: data.url || './index.html'
   }));
