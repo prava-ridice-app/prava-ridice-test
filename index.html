@@ -3371,10 +3371,10 @@ function toast(m){ const t=document.getElementById('toast'); t.textContent=m; t.
 /* ============ PŘIHLÁŠENÍ (Supabase Auth — odkazem na e-mail) ============
    Po založení projektu doplňte URL a anon klíč. Dokud jsou prázdné,
    tlačítka zdvořile hlásí, že přihlášení ještě není nastavené.        */
-const PR_CFG={ SUPABASE_URL:'https://uzdxsjlmfnbvhylopbso.supabase.co', SUPABASE_ANON:'sb_publishable_GqbOnURgcdHfCdmODcxpQA_P0BLnxZR',
+const PR_CFG={ SUPABASE_URL:'https://foyxmyrivdsmkqupblbo.supabase.co', SUPABASE_ANON:'sb_publishable_z2X_OIC1dmndXE4oy0DDsA_9_varAgg',
   /* Veřejná část klíče VAPID. Je veřejná z podstaty — telefon si ji vyžádá při
      přihlášení k odběru. Soukromá část patří jen do Supabase secrets. */
-  VAPID_PUBLIC:'' };
+  VAPID_PUBLIC:'BEFGrP-dytJTVNCrhywiKwhU5L8eSI2dk3OrS3mKPb7j0PoHShZEO5h5In1gM3Z0f_bqiKu3sIWz2ZHgL0gjoBQ' };
 let sb=null, authUser=null;
 const authReady = ()=> !!(PR_CFG.SUPABASE_URL && PR_CFG.SUPABASE_ANON);
 function loadSupabase(){
