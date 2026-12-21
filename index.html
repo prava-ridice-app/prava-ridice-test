@@ -1016,6 +1016,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#6b5a3f" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M12 8v5M12 16h.01"/></svg>
             <span data-text="prehled.notif.zapnuto">Upozornění je aktivní. Při 8+ bodech řidiče dostanete výzvu ke konzultaci.</span>
           </div>
+          <div id="notifPush" style="display:none;margin-top:10px;"></div>
         </div>
 
         <!-- Připomenutí, že aplikace běží v prohlížeči. Skryté, dokud se
@@ -1205,7 +1206,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
         <div class="section-label" data-text="profil.odkazy.stitek" style="margin-top:8px;">Odkazy</div>
         <div class="list-card" id="profileLinks"></div>
         <div id="bloky-profil"></div>
-        <div class="ver">Verze 2.6 · build 174<span id="zdrojObsahu"></span></div>
+        <div class="ver">Verze 2.6 · build 175<span id="zdrojObsahu"></span></div>
       </div>
     </div>
 
@@ -1468,6 +1469,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
     <div class="grab"></div>
     <h3 id="pushVyzvaNadpis">Zapnout upozornění?</h3>
     <p class="sheet-sub" id="pushVyzvaText"></p>
+    <p class="small muted" id="pushVyzvaSouhlas" data-text="push.vyzva.souhlas" style="margin:-6px 0 14px;line-height:1.45;font-size:0.75rem;">Zapnutím souhlasíte, že termíny vašich vozidel (SPZ, STK, pojistka, dálniční známka) uložíme na váš účet, aby vám je server mohl připomenout. Vypnout jde kdykoli v Profilu → Upozornění.</p>
     <button class="btn btn-dark sheet-close" onclick="pushVyzvaAno()">Zapnout upozornění</button>
     <button class="btn btn-outline-dark" style="margin-top:8px;" onclick="pushVyzvaPozdeji()">Teď ne</button>
   </div>
@@ -2097,6 +2099,10 @@ function toggleNotif(){
   state.notif=!state.notif; saveState();
   document.getElementById('notifToggle').classList.toggle('on',state.notif);
   document.getElementById('notifInfo').style.display=state.notif?'flex':'none';
+  /* Výstraha do telefonu se řídí stejným přepínačem (server čte notif.body). */
+  try{ const c=getNotifCfg(); c.body=state.notif; setNotifCfg(c); if(authUser) pushProfile(); }catch(e){}
+  try{ kresliNotifPush(); }catch(e){}
+  if(state.notif){ try{ naplanujNabidkuPush('body', 300); }catch(e){} }
   requestAnimationFrame(fitScreen);
 }
 
@@ -4475,6 +4481,34 @@ function renderNotif(){
   const t=document.getElementById('notifToggle'); if(!t)return;
   t.classList.toggle('on',state.notif);
   const i=document.getElementById('notifInfo'); if(i)i.style.display=state.notif?'flex':'none';
+  try{ kresliNotifPush(); }catch(e){}
+}
+
+/* Build 175: přepínač „Včasná výstraha“ dřív zapínal jen výzvu uvnitř
+   aplikace — lidé měli pocit, že upozornění mají, a do telefonu jim nic
+   nechodilo. Karta teď ukazuje, jestli upozornění do telefonu opravdu běží,
+   a když ne, nabídne je zapnout. */
+async function kresliNotifPush(){
+  const el=document.getElementById('notifPush'); if(!el) return;
+  if(window.__nahledStav && !window.__nahledStav.push){ el.style.display='none'; return; }
+  let stav; try{ stav=await stavPush(); }catch(e){ el.style.display='none'; return; }
+  if(!state.notif || stav.zapnuto || (!stav.lze && stav.duvod!=='neprihlasen' && stav.duvod!=='naploche')){
+    el.style.display='none'; el.innerHTML=''; requestAnimationFrame(fitScreen); return;
+  }
+  let veta, tl;
+  if(stav.lze){
+    veta=txt('prehled.notif.push.vypnuto','Do telefonu vám zatím nic nepřijde — upozornění máte vypnutá.');
+    tl='<button class="btn btn-dark btn-sm" style="margin-top:8px;" onclick="nabidniPush(\'body\', true)" data-text="prehled.notif.push.btn">'+escT(txt('prehled.notif.push.btn','Zapnout upozornění'))+'</button>';
+  } else if(stav.duvod==='naploche'){
+    veta=txt('prehled.notif.push.plocha','Aby vám výstraha přišla do telefonu, přidejte si aplikaci na plochu.');
+    tl='<button class="btn btn-outline-dark btn-sm" style="margin-top:8px;" onclick="openInstallSheet()">Přidat na plochu</button>';
+  } else {
+    veta=txt('prehled.notif.push.prihlasit','Aby vám výstraha přišla do telefonu, přihlaste se.');
+    tl='<button class="btn btn-outline-dark btn-sm" style="margin-top:8px;" onclick="go(\'profil\')">Přihlásit se</button>';
+  }
+  el.innerHTML='<div class="small" style="line-height:1.45;">'+escT(veta)+'</div>'+tl;
+  el.style.display='block';
+  requestAnimationFrame(fitScreen);
 }
 
 /* Swipe mezi kroky onboardingu */
@@ -4494,7 +4528,7 @@ function renderNotif(){
 })();
 
 /* ============ UPOZORNĚNÍ (obrazovka dle feedbacku testerky) ============ */
-const NOTIF_DEF={body:true,zpravy:true,prah:9,email:'',stk:true,poj:true,znamka:true,predstih:30};
+const NOTIF_DEF={body:true,zpravy:true,prah:8,email:'',stk:true,poj:true,znamka:true,predstih:30};
 function getNotifCfg(){
   try{ return Object.assign({},NOTIF_DEF, JSON.parse(localStorage.getItem('pr-notif')||'{}')); }catch(e){ return Object.assign({},NOTIF_DEF); }
 }
@@ -4536,6 +4570,22 @@ async function stavPush(){
   }catch(e){ return { lze: false, duvod: 'neumi' }; }
 }
 
+/* Build 175: upozornění a záloha termínů vozidel jsou jeden souhlas.
+   Bez zálohy server termíny nezná a připomínku STK, pojistky ani známky do
+   zavřené aplikace poslat nemůže — z 101 účtů ji měli zapnutou tři.
+   Text výzvy i karty v Upozorněních to uživateli říká předem. */
+async function zapniZalohuTise(){
+  if(!sb || !authUser || maZalohu()) return;
+  try{
+    const { error } = await sb.from('souhlasy').upsert({ user_id: authUser.id, zaloha: true,
+                                       zmeneno: new Date().toISOString() });
+    if(error) return;
+    nastavZalohu(true);
+    clearTimeout(zalohaCeka);
+    await sb.rpc('uloz_vozidla', { p_vozidla: getVehicles() });
+  }catch(e){}
+}
+
 async function zapniPush(){
   const stav = await stavPush();
   if(!stav.lze){ toast(txt(KLICE_PUSH[stav.duvod] || 'upozorneni.stav.jine',
@@ -4556,12 +4606,14 @@ async function zapniPush(){
       p256dh: k.p256dh, auth: k.auth, ua: navigator.userAgent.slice(0, 200), chyb: 0
     }, { onConflict: 'endpoint' });
     if(error) throw error;
+    await zapniZalohuTise();
     toast('Upozornění zapnuta.');
   }catch(e){
     console.warn('push', e);
     toast('Upozornění se nepodařilo zapnout.');
   }
   renderUpozorneni();
+  try{ kresliNotifPush(); }catch(e){}
 }
 
 async function vypniPush(){
@@ -4576,6 +4628,7 @@ async function vypniPush(){
     toast('Upozornění vypnuta.');
   }catch(e){ console.warn('push off', e); }
   renderUpozorneni();
+  try{ kresliNotifPush(); }catch(e){}
 }
 
 /* Proč upozornění nechodí — pět různých důvodů. Je to vysvětlení pro
@@ -4687,7 +4740,7 @@ async function kresliPushKartu(){
       escT(nedostupne
         ? txt(KLICE_PUSH[stav.duvod] || 'upozorneni.stav.jine',
               POPIS_PUSH[stav.duvod] || 'Zatím nedostupné.')
-        : txt('upozorneni.push.popis','Když advokátní kancelář vydá zprávu, telefon ji ohlásí, i když aplikaci zrovna nemáte otevřenou.')) +
+        : txt('upozorneni.push.popis','Telefon vám ohlásí zprávu od advokáta, výstrahu před 12 body i konec STK, pojistky a dálniční známky, i když aplikaci nemáte otevřenou. Zapnutím se termíny vašich vozidel uloží na váš účet, aby je server mohl připomenout.')) +
     '</p>' +
     (nedostupne && stav.duvod === 'neprihlasen'
       ? '<button class="btn btn-outline-dark btn-sm" style="margin-top:10px" onclick="go(\'profil\')" data-text="upozorneni.push.prihlasit">' +
@@ -4707,8 +4760,8 @@ async function kresliPushKartu(){
    To pořadí je důležitější, než vypadá: odmítnutí systémového dialogu web
    už nikdy vzít zpátky neumí — povolení by pak šlo jen v nastavení telefonu. */
 const PUSH_VYZVA_KLIC = 'pr-push-vyzva';
-const PUSH_VYZVA_ODKLAD = 14 * 86400000;   // po „Teď ne“ čtrnáct dní klid
-const PUSH_VYZVA_MAX = 2;                  // dvakrát se zeptáme, pak už ne
+const PUSH_VYZVA_ODKLAD = 7 * 86400000;    // po „Teď ne“ týden klid (do b174 14 dní)
+const PUSH_VYZVA_MAX = 4;                  // čtyřikrát se zeptáme, pak už ne (do b174 2×)
 
 function pushVyzvaStav(){
   try{ return JSON.parse(localStorage.getItem(PUSH_VYZVA_KLIC) || '{}') || {}; }
@@ -4725,22 +4778,26 @@ const PUSH_VYZVA_TEXTY = {
     'Zprávy jste si teď otevřeli sami. Se zapnutými upozorněními vám telefon novou zprávu od advokáta ohlásí sám, i když budete mít aplikaci zavřenou.'],
   vozidlo: ['Ať vám termín neuteče',
     'Termín máte uložený. Se zapnutými upozorněními vám telefon konec STK, pojistky i dálniční známky připomene sám, i když aplikaci zrovna neotevřete.'],
-  ucet: ['Zapnout upozornění?',
-    'Telefon vám ohlásí zprávu od advokáta i blížící se konec STK nebo pojistky, i když budete mít aplikaci zavřenou. Vypnout je jde kdykoli v Profilu.']
+  ucet: ['Zapněte si upozornění',
+    'Telefon vám sám ohlásí zprávu od advokáta, výstrahu, když se blížíte k 12 bodům, i konec STK, pojistky nebo dálniční známky — i když aplikaci nebudete mít otevřenou.'],
+  body: ['Ať vám výstraha dojde',
+    'Výstrahu před 12 body vám telefon ohlásí sám, i když aplikaci nebudete mít otevřenou. Stačí zapnout upozornění.']
 };
 
 /* Ptáme se jen tam, kde to k něčemu je: přihlášený člověk, telefon
    upozornění umí (na iPhonu tedy aplikace přidaná na plochu) a odběr ještě
    nemá. Jinak se panel neukáže — nabízet něco, co se výsledkem nemůže
    projít, je horší než neptat se. */
-async function nabidniPush(duvod){
+async function nabidniPush(duvod, vynutit){
   const panel = document.getElementById('pushVyzva');
   if(!panel || panel.classList.contains('show')) return;
   if(!authUser) return;
   const z = pushVyzvaStav();
-  if(z.hotovo) return;
-  if((z.pocet || 0) >= PUSH_VYZVA_MAX) return;
-  if(z.kdy && Date.now() - z.kdy < PUSH_VYZVA_ODKLAD) return;
+  if(!vynutit){
+    if(z.hotovo) return;
+    if((z.pocet || 0) >= PUSH_VYZVA_MAX) return;
+    if(z.kdy && Date.now() - z.kdy < PUSH_VYZVA_ODKLAD) return;
+  }
   /* Dva panely přes sebe nejdou. Přidání na plochu má přednost — bez něj
      na iPhonu upozornění stejně nefungují. */
   const instal = document.getElementById('sheet');
@@ -4751,6 +4808,8 @@ async function nabidniPush(duvod){
   const sada = PUSH_VYZVA_TEXTY[duvod] || PUSH_VYZVA_TEXTY.ucet;
   document.getElementById('pushVyzvaNadpis').textContent = sada[0];
   document.getElementById('pushVyzvaText').textContent = sada[1];
+  try{ document.getElementById('pushVyzvaSouhlas').textContent = txt('push.vyzva.souhlas',
+    document.getElementById('pushVyzvaSouhlas').textContent); }catch(e){}
   z.pocet = (z.pocet || 0) + 1; z.kdy = Date.now(); z.duvod = duvod;
   pushVyzvaZapis(z);
   document.getElementById('pushOverlay').classList.add('show');
