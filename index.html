@@ -3530,11 +3530,33 @@ let authStav = 'zjistuje';   // zjistuje | prihlasen | neprihlasen | nedostupne
 function nastavAuthStav(novy){
   const zmena = authStav !== novy;
   authStav = novy;
+  /* Build 176: bez přihlášení se aplikace nepoužívá — místo okna „přihlaste
+     se znovu“ rovnou přihlašovací obrazovka. */
+  if(novy === 'neprihlasen'){ vyzadujPrihlaseni(); }
   if(!zmena) return;
-  /* Sem se dostane jen ztráta přihlášení. Odhlášení vlastní rukou i převzetí
-     jiným zařízením mažou značku přístupu dřív, než se stav změní. */
-  if(novy === 'neprihlasen' && state.promoOk) prihlaseniZmizelo();
+  if(novy === 'neprihlasen' && state.promoOk){
+    state.promoOk = false; pristupZeServeru = null; saveState();
+  }
   try{ renderStavPristupu(); renderPlan(); }catch(e){}
+}
+
+/* Přihlašovací obrazovka přes celou aplikaci. Používá krok registrace
+   z úvodu — tentýž e-mail a tentýž kód, jen jiný nadpis pro toho, kdo
+   aplikaci už znal. Náhled v administraci se nezamyká. */
+function vyzadujPrihlaseni(){
+  if(/[?&]nahled=1/.test(location.search) || window.__nahledStav) return;
+  if(!authReady()) return;
+  const u = document.getElementById('onboard'); if(!u) return;
+  let znal = false; try{ znal = !!localStorage.getItem('pr-onboarded'); }catch(e){}
+  if(u.style.display !== 'none' && !znal) return;      // nový člověk je v úvodu, ať ho dojde
+  if(u.style.display !== 'none' && (ob.step === 3 || ob.step === 4)) return;
+  try{ closeInstallSheet(); }catch(e){}
+  ob.prihlaseni = znal;
+  ob.step = 3;
+  if(!ob.email){ try{ ob.email = localStorage.getItem('pr-ucet-email') || ''; }catch(e){} }
+  u.style.display = '';
+  renderOb();
+  updateChromeBg();
 }
 
 /* Přihlášení zmizelo, aniž by se uživatel odhlásil — vypršelo, telefon
@@ -4214,7 +4236,7 @@ const kodZOdkazu = (function(){
 let ob={step:0, points:0, notif:true, email:'', kod:''};
 function obDots(){
   document.getElementById('obDots').innerHTML=Array.from({length:OB_STEPS},(_,i)=>'<i class="'+(i===ob.step?'on':'')+'"></i>').join('');
-  document.getElementById('obBack').style.visibility = ob.step>0?'visible':'hidden';
+  document.getElementById('obBack').style.visibility = (ob.step>0 && !ob.prihlaseni)?'visible':'hidden';
 }
 function obGo(d){ ob.step=Math.max(0,Math.min(OB_STEPS-1,ob.step+d)); renderOb(); }
 function obPoints(d){ ob.points=Math.max(0,Math.min(12,ob.points+d)); renderOb(); }
@@ -4479,9 +4501,13 @@ function renderOb(){
     return;
   }
   B.innerHTML='<div class="ob-step"><div style="height:18px;"></div>'+
-    '<div class="ob-eyebrow" data-text="onboard.reg.stitek">'+txt('onboard.reg.stitek','Registrace')+'</div>'+
-    '<h1 class="title-lg" data-text="onboard.reg.nadpis" style="font-size:1.5625rem;">'+txt('onboard.reg.nadpis','Ještě váš e-mail a jsme hotovi.')+'</h1>'+
-    '<p data-text="onboard.reg.popis" style="font-size:0.8438rem;margin-top:9px;">'+txt('onboard.reg.popis','Pošleme na něj potvrzovací odkaz. Slouží k zálohování bodů řidiče, zprávám od advokáta a k aktivaci PREMIUM přístupu.')+'</p>'+
+    (ob.prihlaseni
+      ? '<div class="ob-eyebrow" data-text="onboard.prihl.stitek">'+txt('onboard.prihl.stitek','Přihlášení')+'</div>'+
+        '<h1 class="title-lg" data-text="onboard.prihl.nadpis" style="font-size:1.5625rem;">'+txt('onboard.prihl.nadpis','Přihlaste se ke svému účtu.')+'</h1>'+
+        '<p data-text="onboard.prihl.popis" style="font-size:0.8438rem;margin-top:9px;">'+txt('onboard.prihl.popis','Aplikace se používá s účtem. Zadejte e-mail a pošleme vám kód. Body, vozidla i PREMIUM přístup se vrátí.')+'</p>'
+      : '<div class="ob-eyebrow" data-text="onboard.reg.stitek">'+txt('onboard.reg.stitek','Registrace')+'</div>'+
+        '<h1 class="title-lg" data-text="onboard.reg.nadpis" style="font-size:1.5625rem;">'+txt('onboard.reg.nadpis','Ještě váš e-mail a jsme hotovi.')+'</h1>'+
+        '<p data-text="onboard.reg.popis" style="font-size:0.8438rem;margin-top:9px;">'+txt('onboard.reg.popis','Pošleme na něj potvrzovací odkaz. Slouží k zálohování bodů řidiče, zprávám od advokáta a k aktivaci PREMIUM přístupu.')+'</p>')+
     /* Aplikace spuštěná z plochy poprvé: buď je člověk opravdu nový, nebo
        ji používal v prohlížeči a přišel o přihlášení. Rozeznat to nejde,
        proto se to řekne jako podmínka — novému to nevadí, druhému to ušetří
