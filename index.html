@@ -609,6 +609,20 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
 .ob-code::placeholder{color:rgba(255,255,255,.45);letter-spacing:0;}
 
 /* Install sheet (bottom sheet with guide) */
+/* Brána „jen z plochy“ (Nela 23. 12. 2026). Leží pod návodem na instalaci
+   (z-index 50/51), aby šel otevřít přes ni, ale nad vším ostatním. */
+#brana{position:absolute;inset:0;z-index:48;background:var(--teal-900);color:#fff;display:none;
+  flex-direction:column;align-items:center;justify-content:center;text-align:center;
+  padding:max(calc(env(safe-area-inset-top) + 24px),28px) 28px max(calc(env(safe-area-inset-bottom) + 24px),28px);overflow:auto;}
+#brana.show{display:flex;}
+#brana img{width:84px;height:84px;border-radius:20px;margin-bottom:22px;box-shadow:0 8px 24px rgba(0,0,0,.25);}
+#brana h2{font-size:1.375rem;font-weight:800;margin:0 0 10px;line-height:1.25;}
+#brana p{font-size:0.9375rem;line-height:1.5;opacity:.88;margin:0 0 22px;max-width:340px;}
+#brana .btn{max-width:340px;width:100%;}
+#branaKod{display:none;background:rgba(255,255,255,.1);border-radius:14px;padding:12px 16px;margin:0 0 22px;max-width:340px;width:100%;font-size:0.8438rem;line-height:1.45;}
+#branaKod b{display:block;font-size:1.25rem;letter-spacing:.06em;margin:4px 0;}
+#brana .brana-pozn{font-size:0.75rem;opacity:.7;margin:18px 0 0;max-width:340px;line-height:1.45;}
+#brana .brana-pozn a{color:#fff;text-decoration:underline;cursor:pointer;}
 #sheetOverlay,#pushOverlay{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:50;display:none;}
 #sheetOverlay.show,#pushOverlay.show{display:block;animation:fade .2s;}
 /* Panel je přilepený ke spodku, takže delší obsah roste nahoru — a bez
@@ -1206,7 +1220,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
         <div class="section-label" data-text="profil.odkazy.stitek" style="margin-top:8px;">Odkazy</div>
         <div class="list-card" id="profileLinks"></div>
         <div id="bloky-profil"></div>
-        <div class="ver">Verze 2.6 · build 175<span id="zdrojObsahu"></span></div>
+        <div class="ver">Verze 2.6 · build 176<span id="zdrojObsahu"></span></div>
       </div>
     </div>
 
@@ -1449,6 +1463,17 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
       
       <span data-text="nav.profil">Profil</span>
     </button>
+  </div>
+
+  <!-- BRÁNA: na telefonu jen jako aplikace z plochy -->
+  <div id="brana" aria-live="polite">
+    <img src="./icon-192.png" alt="">
+    <h2 id="branaNadpis" data-text="brana.nadpis">Práva řidiče jsou aplikace</h2>
+    <p id="branaText" data-text="brana.text">Aplikaci používáte z plochy telefonu: na celou obrazovku, s upozorněními na body i termíny vašich vozidel. Přidání trvá pár vteřin a nic nestojí.</p>
+    <div id="branaKod"><span data-text="brana.kod">Váš kód — po otevření aplikace ho zadejte:</span><b id="branaKodHodnota"></b></div>
+    <button class="btn btn-peach" id="branaBtn" onclick="openInstallSheet()" data-text="brana.btn">Přidat na plochu</button>
+    <div class="brana-pozn"><span data-text="brana.pozn">Nejde to? Otevřete tuto stránku v Safari (iPhone) nebo v Chromu (Android).</span>
+      <br><a onclick="zkopirujOdkaz()">Zkopírovat odkaz</a> · <a href="tel:+420739662266">Zavolat 739 66 22 66</a></div>
   </div>
 
   <!-- INSTALL SHEET -->
@@ -4162,8 +4187,21 @@ const OB_STEPS=4;
 const kodZOdkazu = (function(){
   try{
     const u = new URL(location.href);
-    const k = (u.searchParams.get('kod') || '').trim().toUpperCase();
-    if(!k) return '';
+    let k = (u.searchParams.get('kod') || '').trim().toUpperCase();
+    if(!k){
+      /* Kód uložený bránou v prohlížeči před instalací. Na Androidu si ho
+         nainstalovaná aplikace přečte; na iPhonu má aplikace z plochy vlastní
+         úložiště, proto ho brána ukazuje i nahlas. */
+      try{
+        if(window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true){
+          k = (localStorage.getItem('pr-kod-odkaz') || '').trim().toUpperCase();
+          localStorage.removeItem('pr-kod-odkaz');
+          return /^[A-Z0-9-]{4,24}$/.test(k) ? k : '';
+        }
+      }catch(e){}
+      return '';
+    }
+    try{ localStorage.setItem('pr-kod-odkaz', k); }catch(e){}
     /* Do adresy může kdokoli napsat cokoli — pustí se dál jen to, co vypadá
        jako kód. Ověřuje se stejně na serveru, tohle je jen slušnost. */
     if(!/^[A-Z0-9-]{4,24}$/.test(k)) return '';
@@ -4789,6 +4827,7 @@ const PUSH_VYZVA_TEXTY = {
    nemá. Jinak se panel neukáže — nabízet něco, co se výsledkem nemůže
    projít, je horší než neptat se. */
 async function nabidniPush(duvod, vynutit){
+  if(document.documentElement.classList.contains('brana')) return;
   const panel = document.getElementById('pushVyzva');
   if(!panel || panel.classList.contains('show')) return;
   if(!authUser) return;
@@ -6568,7 +6607,11 @@ function otevriVChromu(){
 }
 
 function zkopirujOdkaz(){
-  const adresa = location.href.split('#')[0];
+  let adresa = location.href.split('#')[0];
+  try{
+    const k = localStorage.getItem('pr-kod-odkaz');
+    if(k && !isStandalone()){ const u = new URL(adresa); u.searchParams.set('kod', k); adresa = u.toString(); }
+  }catch(e){}
   const hotovo = function(){ toast('Odkaz zkopírován — vložte ho v Chromu do adresního řádku.'); };
   try{
     if(navigator.clipboard && navigator.clipboard.writeText){
@@ -6672,6 +6715,37 @@ function closeInstallSheet(){
   sh.classList.remove('show');
   setTimeout(()=>{ if(!sh.classList.contains('show')){ sh.style.display='none'; updateChromeBg(); } }, 320);
 }
+/* Brána. Na telefonu a tabletu aplikace v prohlížeči neběží — ukáže se
+   návod na přidání na plochu. Výjimky: počítač (instalaci tam neumí každý
+   prohlížeč a používá ho kancelář), náhled v administraci, návrat z platby
+   a testy (localStorage 'pr-test-prohlizec' = '1'). */
+function jeTelefon(){
+  return isIOS() || isAndroid() ||
+         (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);   // iPad hlásí Mac
+}
+function branaPlati(){
+  if(isStandalone() || !jeTelefon()) return false;
+  if(/[?&](nahled|platba)=/.test(location.search)) return false;
+  try{ if(localStorage.getItem('pr-test-prohlizec') === '1') return false; }catch(e){}
+  return true;
+}
+function ukazBranu(){
+  const b = document.getElementById('brana'); if(!b) return;
+  let k = ''; try{ k = kodZOdkazu || localStorage.getItem('pr-kod-odkaz') || ''; }catch(e){}
+  if(k){
+    document.getElementById('branaKodHodnota').textContent = k;
+    document.getElementById('branaKod').style.display = 'block';
+  }
+  b.classList.add('show');
+  document.documentElement.classList.add('brana');
+}
+window.addEventListener('appinstalled', () => {
+  if(!document.documentElement.classList.contains('brana')) return;
+  document.getElementById('branaNadpis').textContent = txt('brana.hotovo.nadpis', 'Hotovo, aplikace je na ploše');
+  document.getElementById('branaText').textContent = txt('brana.hotovo.text', 'Zavřete prohlížeč a otevřete Práva řidiče ikonou na ploše.');
+  document.getElementById('branaBtn').style.display = 'none';
+});
+
 function maybeShowInstall(){
   if(isStandalone()){ hideInstallUI(); return; }
   setTimeout(()=>{ openInstallSheet(); },900);
@@ -6939,7 +7013,7 @@ function renderUpSub(){
 renderUpSub();
 updateChromeBg();
 if(isStandalone()){ document.documentElement.classList.add('standalone'); hideInstallUI(); const c=document.getElementById('installCardProfil'); if(c)c.style.display='none'; }
-else { maybeShowInstall(); }
+else { if(branaPlati()) ukazBranu(); maybeShowInstall(); }
 renderOb();
 try{ if(localStorage.getItem('pr-onboarded')) enterApp(); }catch(e){}
 

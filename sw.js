@@ -1,5 +1,5 @@
 /* Práva řidiče — service worker (offline cache + push) */
-const CACHE = 'pravaridice-test-v119';
+const CACHE = 'pravaridice-test-v120';
 const ASSETS = [
   './',
   './index.html',
