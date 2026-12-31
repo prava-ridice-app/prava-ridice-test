@@ -1,5 +1,5 @@
 /* Práva řidiče — service worker (offline cache + push) */
-const CACHE = 'pravaridice-test-v121';
+const CACHE = 'pravaridice-test-v122';
 const ASSETS = [
   './',
   './index.html',
@@ -80,7 +80,19 @@ self.addEventListener('push', e => {
   }));
 });
 
+/* Klepnutí na notifikaci. Běží-li aplikace (i na pozadí), přepne se v ní
+   záložka zprávou a okno se vytáhne do popředí — openWindow by ji na iPhonu
+   jen ukázal tam, kde byla. Jinak se otevře nová s adresou ?tab=… */
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(clients.openWindow(e.notification.data || './index.html'));
+  const cil = new URL(e.notification.data || './index.html', self.registration.scope).href;
+  e.waitUntil((async () => {
+    const okna = await clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const o of okna) {
+      if (!o.url.startsWith(self.registration.scope) || o.url.includes('/volvo-test/')) continue;
+      try { o.postMessage({ pr: 'otevri', url: cil }); } catch (err) {}
+      try { await o.focus(); return; } catch (err) {}
+    }
+    await clients.openWindow(cil);
+  })());
 });

@@ -1220,7 +1220,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
         <div class="section-label" data-text="profil.odkazy.stitek" style="margin-top:8px;">Odkazy</div>
         <div class="list-card" id="profileLinks"></div>
         <div id="bloky-profil"></div>
-        <div class="ver">Verze 2.6 · build 176<span id="zdrojObsahu"></span></div>
+        <div class="ver">Verze 2.6 · build 177<span id="zdrojObsahu"></span></div>
       </div>
     </div>
 
@@ -1789,6 +1789,31 @@ if(isIOS()){
     });
   }
 }
+/* Záložka z adresy notifikace (?tab=zpravy). Jen známé záložky, a jen když
+   je člověk v aplikaci — přes úvod nebo přihlášení se nepřepíná. */
+const ZALOZKY_Z_ODKAZU = ['prehled','pruvodce','sluzby','zpravy','profil'];
+function otevriZalozkuZOdkazu(adresa){
+  try{
+    const t = new URL(adresa, location.href).searchParams.get('tab');
+    const tady = new URL(location.href);
+    if(tady.searchParams.has('tab')){
+      tady.searchParams.delete('tab');
+      history.replaceState(history.state, '', tady.pathname + tady.search + tady.hash);
+    }
+    if(!t || ZALOZKY_Z_ODKAZU.indexOf(t) < 0) return false;
+    const uvod = document.getElementById('onboard');
+    if(uvod && uvod.style.display !== 'none') return false;
+    try{ closeInstallSheet(); }catch(e){}
+    tab(t);
+    return true;
+  }catch(e){ return false; }
+}
+if('serviceWorker' in navigator){
+  navigator.serviceWorker.addEventListener('message', ev => {
+    if(ev.data && ev.data.pr === 'otevri') otevriZalozkuZOdkazu(ev.data.url);
+  });
+}
+
 function tab(name){
   if(name==='prehled') try{ stavPlochaKarty(); }catch(e){}
   /* Kdo si Zprávy otevírá sám, o zprávy z kanceláře státí — to je nejlepší
@@ -7071,6 +7096,9 @@ if(kodZOdkazu){
 /* Návrat z platby. Musí být až tady, po `enterApp()` — jinak by se toast
    i přepnutí obrazovky ztratily pod úvodními obrazovkami. */
 setTimeout(() => { try{ poNavratuZPlatby(); }catch(e){ console.warn('platba', e); } }, 600);
+/* Aplikace otevřená klepnutím na notifikaci: až po enterApp(), jinak by úvod
+   záložku přebil. */
+if(/[?&]tab=/.test(location.search)) setTimeout(() => otevriZalozkuZOdkazu(location.href), 350);
 
 /* ============ NÁHLED PRO ADMINISTRACI ============
    Administrace si aplikaci otevře v rámu telefonu s ?nahled=1 a posílá jí
