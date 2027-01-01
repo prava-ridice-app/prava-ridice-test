@@ -1792,6 +1792,7 @@ if(isIOS()){
 /* Záložka z adresy notifikace (?tab=zpravy). Jen známé záložky, a jen když
    je člověk v aplikaci — přes úvod nebo přihlášení se nepřepíná. */
 const ZALOZKY_Z_ODKAZU = ['prehled','pruvodce','sluzby','zpravy','profil'];
+var zalozkaPoVstupu = null;
 function otevriZalozkuZOdkazu(adresa){
   try{
     const t = new URL(adresa, location.href).searchParams.get('tab');
@@ -1802,7 +1803,9 @@ function otevriZalozkuZOdkazu(adresa){
     }
     if(!t || ZALOZKY_Z_ODKAZU.indexOf(t) < 0) return false;
     const uvod = document.getElementById('onboard');
-    if(uvod && uvod.style.display !== 'none') return false;
+    /* Přes úvod nebo přihlášení se nepřepíná — záložka se otevře hned po
+       vstupu do aplikace (enterApp). */
+    if(uvod && uvod.style.display !== 'none'){ zalozkaPoVstupu = t; return false; }
     try{ closeInstallSheet(); }catch(e){}
     tab(t);
     return true;
@@ -1888,7 +1891,9 @@ function enterApp(){ try{ stavPlochaKarty(); }catch(e){}
   document.getElementById('onboard').style.display='none'; fitScreen(); requestAnimationFrame(fitScreen); updateChromeBg();
   /* Po návratu z fotoaparátu Android stránku načte znovu — rozepsaná pokuta
      se vrátí sem, ne do prázdna. Nic nedělá, když není co vracet. */
-  try{ obnovRozepsanouPokutu(); }catch(e){} }
+  try{ obnovRozepsanouPokutu(); }catch(e){}
+  /* Záložka z notifikace, která čekala na přihlášení. */
+  if(zalozkaPoVstupu){ const z = zalozkaPoVstupu; zalozkaPoVstupu = null; setTimeout(() => { try{ tab(z); }catch(e){} }, 0); } }
 
 /* ============ SAZBY A HRANICE ============
    Čísla a částky, které se mění se zákonem, nejsou v kódu natvrdo — jdou
