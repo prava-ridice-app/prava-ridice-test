@@ -1220,7 +1220,7 @@ html.standalone #onboard{padding-top:max(calc(env(safe-area-inset-top) + 24px), 
         <div class="section-label" data-text="profil.odkazy.stitek" style="margin-top:8px;">Odkazy</div>
         <div class="list-card" id="profileLinks"></div>
         <div id="bloky-profil"></div>
-        <div class="ver">Verze 2.6 · build 177<span id="zdrojObsahu"></span></div>
+        <div class="ver">Verze 2.6 · build 178<span id="zdrojObsahu"></span></div>
       </div>
     </div>
 
@@ -3515,6 +3515,7 @@ async function authSignOut(){
      přestane synchronizovat, aby se nezapisovalo pod cizí přihlášení. */
   nastavZalohu(false);
   authUser=null; pristupZeServeru=null; state.promoOk=false; saveState();
+  ZPRAVY_DB = []; try{ renderZpravy(); renderUnread(); }catch(e){}
   nastavAuthStav('neprihlasen');
   renderAccount(); renderStavPristupu(); renderPlan(); toast('Odhlášeno.');
 }
@@ -3524,8 +3525,22 @@ function authName(){
   return m.full_name || m.name || authUser.email || 'Přihlášen';
 }
 /* Synchronizace bodů a nastavení do tabulky profiles */
+/* Zprávy jménem přihlášeného. Databáze sama vybere, které smí vidět
+   (komu je zpráva určená, zprávy starší než jeho účet neuvidí). */
+async function nactiZpravy(){
+  if(!PR_CFG.SUPABASE_URL || !PR_CFG.SUPABASE_ANON) return;
+  try{
+    const r = await fetch(PR_CFG.SUPABASE_URL + '/rest/v1/zpravy?select=*&publikovano=eq.true&order=datum.desc,poradi',
+                          { headers: await hlavickyObsahu() });
+    if(!r.ok) return;
+    const z = await r.json();
+    if(Array.isArray(z)){ ZPRAVY_DB = z; try{ renderZpravy(); renderUnread(); }catch(e){} }
+  }catch(e){}
+}
+
 async function afterLogin(){
   if(!sb||!authUser) return;
+  nactiZpravy();
   renderStavPristupu();
   try{ if(state.screen === 'upozorneni') renderUpozorneni(); }catch(e){}
   try{

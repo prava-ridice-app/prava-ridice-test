@@ -5330,7 +5330,8 @@ function nahledZpravy(z){
   return `
     <div class="blok-nahled" style="${z.publikovano?'':'opacity:.62'}">
       <div class="blok-hlavicka">
-        <span class="blok-stitek">${z.datum||''}${z.dulezita?' · důležitá':''}${z.publikovano?'':' · nepublikováno'}</span>
+        <span class="blok-stitek">${z.datum||''}${z.dulezita?' · důležitá':''}${z.publikovano?'':' · nepublikováno'}${
+          z.komu==='premium'?' · jen s PREMIUM':z.komu==='bez_premium'?' · jen bez PREMIUM':''}${z.i_novym?' · vidí i noví':''}</span>
         <button class="blok-akce" onclick="upravZpravu('${z.id}')">Upravit</button>
       </div>
       <h3>${esc(z.nadpis)}</h3>
@@ -5357,6 +5358,18 @@ function formularZpravy(z){
         <div class="knof"></div></div>
       <div class="prepinac ${z.dulezita?'zap':''}" onclick="this.classList.toggle('zap')" id="z-dulezita">
         <div class="txt"><b>Důležitá zpráva</b><span>Zvýrazní se a uživatel ji nemůže odklidit.</span></div>
+        <div class="knof"></div></div>
+      <div style="margin:14px 0 4px">
+        <label>Komu je zpráva určená</label>
+        <select id="z-komu" style="width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;font:inherit">
+          <option value="vsem"${(z.komu||'vsem')==='vsem'?' selected':''}>Všem uživatelům</option>
+          <option value="premium"${z.komu==='premium'?' selected':''}>Jen těm, kdo mají PREMIUM</option>
+          <option value="bez_premium"${z.komu==='bez_premium'?' selected':''}>Jen těm, kdo PREMIUM nemají</option>
+        </select>
+        <p class="napoveda" style="margin:6px 0 0">Platí pro seznam zpráv v aplikaci i pro upozornění do telefonu.</p>
+      </div>
+      <div class="prepinac ${z.i_novym?'zap':''}" onclick="this.classList.toggle('zap')" id="z-novym">
+        <div class="txt"><b>Vidí i noví uživatelé</b><span>Vypnuto = zprávu uvidí jen ti, kdo měli účet už v den publikování. Kdo se zaregistruje později, ji neuvidí.</span></div>
         <div class="knof"></div></div>
       <div class="prepinac ${z.publikovano?'zap':''}" onclick="this.classList.toggle('zap')" id="z-publ">
         <div class="txt"><b>Publikováno</b><span>Vypnuto = koncept, uživatelé zprávu nevidí.</span></div>
@@ -5392,14 +5405,19 @@ async function posliUpozorneni(id, btn){
 
   let pocet = null;
   try {
-    const { data } = await db.rpc('pocet_odberu');
-    if(typeof data === 'number') pocet = data;
+    const { data, error } = await db.rpc('pocet_odberu_zpravy', { p_zprava: id });
+    if(!error && typeof data === 'number') pocet = data;
+    else { const r = await db.rpc('pocet_odberu'); if(typeof r.data === 'number') pocet = r.data; }
   } catch(e) {}
 
-  if(pocet === 0){ hlaska('Zatím nikdo nemá upozornění zapnutá — není komu poslat.', true); return; }
+  if(pocet === 0){ hlaska(z.komu && z.komu !== 'vsem'
+      ? 'Mezi příjemci této zprávy nikdo nemá upozornění zapnutá — není komu poslat.'
+      : 'Zatím nikdo nemá upozornění zapnutá — není komu poslat.', true); return; }
   const komu = pocet === null ? 'přihlášeným telefonům'
              : pocet + ' ' + mnozne(pocet, 'telefonu', 'telefonům', 'telefonům');
-  if(!confirm('Poslat upozornění „' + z.nadpis + '" ' + komu + '?\n\nOdeslané upozornění nejde vzít zpět.')) return;
+  const skupina = z.komu === 'premium' ? '\nPříjemci: jen uživatelé s PREMIUM.'
+               : z.komu === 'bez_premium' ? '\nPříjemci: jen uživatelé bez PREMIUM.' : '';
+  if(!confirm('Poslat upozornění „' + z.nadpis + '" ' + komu + '?' + skupina + '\n\nOdeslané upozornění nejde vzít zpět.')) return;
 
   const puvodni = btn ? btn.textContent : '';
   if(btn){ btn.disabled = true; btn.textContent = 'Odesílám…'; }
@@ -5435,6 +5453,8 @@ async function ulozZpravu(id){
     nove_okno: $('z-okno').classList.contains('zap'),
     dulezita: $('z-dulezita').classList.contains('zap'),
     publikovano: $('z-publ').classList.contains('zap'),
+    komu: $('z-komu').value,
+    i_novym: $('z-novym').classList.contains('zap'),
     upravil: uzivatel.email
   };
   if(!zmeny.nadpis){ hlaska('Nadpis nesmí být prázdný.', true); return; }
